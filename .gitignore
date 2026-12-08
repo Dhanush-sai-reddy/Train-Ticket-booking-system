@@ -65,3 +65,10 @@ Thumbs.db
 
 # LaTeX files
 *.tex
+
+# NEVER commit secrets or DB dumps
+.env*
+test_conn.js
+*.dump
+archive*.zip
+backend_logs.txt

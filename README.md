@@ -1,205 +1,115 @@
 # RailRover — Train Ticket Booking System
 
-[![GitHub Repository](https://img.shields.io/badge/GitHub-Repository-blue?logo=github)](https://github.com/Dhanush-sai-reddy/Train-Ticket-booking-system)
-[![Frontend Live](https://img.shields.io/badge/Frontend-Live-success?logo=vercel)](https://train-ticket-booking-system-zp43.vercel.app)
-[![Backend API](https://img.shields.io/badge/Backend-API-success?logo=vercel)](https://train-ticket-booking-system-sigma.vercel.app)
+Full-stack railway booking platform: React + TypeScript frontend, Node.js/Express
+REST API with Prisma + PostgreSQL, and an MCP server exposing booking tools to
+LLM clients. Live deployments:
 
-A full-stack railway booking platform. The backend is a Node.js REST API using Prisma and PostgreSQL, and the frontend is a React + TypeScript SPA. Both are deployed on Vercel.
+- Frontend: https://train-ticket-booking-system-zp43.vercel.app
+- Backend: https://train-ticket-booking-system-sigma.vercel.app (`GET /health` → `{"status":"ok"}`)
 
----
+> Database dumps, archives, logs, and any file containing credentials are
+> **not** in this repo (see `.gitignore`). If you find a connection string
+> anywhere, treat it as compromised and rotate it.
 
-## Features
+## Features (verified in code)
 
-- **User Authentication** — JWT-based register/login with bcrypt password hashing
-- **Train & Station Search** — Search trains between stations, including indirect routes via schedule stops
-- **Ticket Booking** — Book tickets with coach-class selection; awards loyalty points on each booking
-- **Booking Management** — View, retrieve, and cancel personal bookings
-- **User Profile** — Update profile details and preferences
-- **AI Assistant** — Gemini-powered travel assistant in the UI
-- **Model Context Protocol (MCP)** — Seamlessly exposes database and booking features to any MCP-compatible LLM client (like Claude Desktop or Cursor)
+- **Auth** — JWT register/login with bcrypt hashing (`backend/routes/auth.js`)
+- **Train search** — direct origin→destination trains plus indirect trains that
+  stop at both stations (schedule self-join), enriched with stop times and
+  latest `PricingHistory` per class (`backend/routes/trains.js`)
+- **Booking** — create/list/get/cancel bookings; creation runs in a Prisma
+  transaction that also increments loyalty points and booking count
+  (`backend/routes/bookings.js`). Note: fare is a demo base price in code —
+  search shows real `PricingHistory` rows, booking does not yet price from them.
+- **Profile & stats** — profile read/update, booking stats (`backend/routes/users.js`)
+- **Analytics API** (authenticated) — `/api/analytics/revenue|occupancy|popular-routes|train-performance`
+- **AI assistant** — Gemini chat in the frontend (`frontend/components/GeminiAssistant.tsx`),
+  key via `VITE_GEMINI_API_KEY`
+- **MCP server** — `POST/GET /mcp` (`backend/mcp.js`, Streamable HTTP transport).
+  Public tools (no token): `search_trains`, `get_train`, `search_stations`.
+  User tools (Bearer JWT required, scoped to the caller): `get_my_profile`,
+  `get_my_bookings`, `get_my_booking`, `cancel_my_booking`.
 
----
+All `/api/*` routes are rate-limited to 100 requests / 15 min per IP
+(`backend/server.js`); responses use Helmet security headers and CORS allow-list.
 
-## Model Context Protocol (MCP) Integration
-
-RailRover implements the **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)** to expose its capabilities to AI models and agents. The MCP server is available on the backend at `/mcp` and provides a set of standardized tools.
-
-By passing a valid JWT as a Bearer token, MCP clients can securely access both public data and user-specific tools:
-
-### Available MCP Tools
-- `search_trains` — Find trains between stations, including indirect routes.
-- `get_train` — Get full details, schedules, and seat counts for a specific train.
-- `search_stations` — Search stations by name, code, or state.
-- `get_my_profile` — Fetch the authenticated user's profile, loyalty points, and tier.
-- `get_my_bookings` — List the user's recent and active bookings.
-- `get_my_booking` — Fetch details of a specific booking.
-- `cancel_my_booking` — Cancel an existing booking.
-
-This integration empowers agents to natively plan trips, check schedules, and manage bookings conversationally.
-
----
-
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | React 18, TypeScript, Vite, React Router, Lucide Icons |
-| **Backend** | Node.js, Express.js, Prisma ORM |
-| **Database** | PostgreSQL (Supabase) |
-| **Auth** | JSON Web Tokens (JWT), bcryptjs |
-| **AI** | Google Gemini API |
-| **Deployment** | Vercel (frontend + backend) |
+| Frontend | React 18, TypeScript, Vite, React Router 6, lucide-react |
+| Backend | Node.js, Express 4, helmet, morgan, express-rate-limit, zod |
+| Database | PostgreSQL via Prisma 5 (`backend/prisma/schema.prisma`: Station, Train, TrainSchedule, User, UserProfile, Booking, SeatOccupancy, PricingHistory) |
+| Auth | JWT + bcryptjs |
+| AI / MCP | Google Gemini (`@google/genai`); MCP via `@modelcontextprotocol/sdk`, Streamable HTTP |
+| Deploy | Vercel (frontend + backend); Docker Compose for local Postgres+backend+frontend |
 
----
+(`backend/schema.prisma.` with a trailing dot is a stale older schema — ignore it;
+the active schema is `backend/prisma/schema.prisma`.)
 
-## Prerequisites
+## Local development
 
-| Requirement | Version |
-|---|---|
-| Node.js | 18+ |
-| PostgreSQL database | (or a Supabase project) |
-
----
-
-## Local Development
-
-### Backend
+Prerequisites: Node.js 18+, PostgreSQL (or Supabase).
 
 ```bash
+# Backend — http://localhost:3001
 cd backend
-cp ../.env.example .env
-# Fill in DATABASE_URL, JWT_SECRET, etc.
+cp ../.env.example .env   # DATABASE_URL, DIRECT_URL, JWT_SECRET, CORS_ORIGIN, PORT
 npm install
 npm run dev
-# Server starts at http://localhost:3001
+
+# Frontend — http://localhost:3000
+cd ../frontend
+cp .env.example .env      # VITE_API_URL, VITE_GEMINI_API_KEY
+npm install
+npm run dev
 ```
 
-### Frontend
+Docker (Postgres + backend + frontend only):
 
 ```bash
-cd frontend
-cp .env.example .env
-# Set VITE_API_URL and optionally VITE_GEMINI_API_KEY
-npm install
-npm run dev
-# App starts at http://localhost:3000
+docker compose up --build
 ```
 
----
+No automated tests are wired up (`backend/package.json` test script is a
+placeholder); CI (`.github/workflows/ci.yml`) installs deps and builds the frontend.
 
-## Environment Variables
+## Environment variables
 
-Copy `.env.example` to `.env` and configure:
-
-| Variable | Description |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string (e.g. Supabase) |
-| `DIRECT_URL` | Direct DB URL used by Prisma for migrations |
-| `JWT_SECRET` | Secret key for signing JWTs |
-| `PORT` | Backend port (default: `3001`) |
-| `CORS_ORIGIN` | Allowed frontend origin (e.g. `http://localhost:3000`) |
-| `VITE_API_URL` | Backend URL consumed by the frontend |
-| `GEMINI_API_KEY` | Google Gemini API key for the AI assistant |
-
----
-
-## API Endpoints
-
-Base URL: `http://localhost:3001`
-
-> All routes under `/api/*` are rate-limited to **100 requests per 15 minutes** per IP.
-
-### Auth
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | No | Create a new user account |
-| `POST` | `/api/auth/login` | No | Login and receive a JWT |
-| `GET` | `/api/auth/me` | Yes | Get the current authenticated user |
-
-### Trains
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/trains` | No | List all trains (paginated, filterable) |
-| `GET` | `/api/trains/search?from=&to=` | No | Search trains between two station codes |
-| `GET` | `/api/trains/:number` | No | Get a single train with full schedule |
-| `GET` | `/api/trains/:number/schedule` | No | Get all stops for a train |
-
-### Stations
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/stations` | No | List all stations |
-
-### Schedules
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/schedules` | No | List train schedules |
-
-### Bookings
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/bookings` | Yes | Create a new booking |
-| `GET` | `/api/bookings` | Yes | List current user's bookings |
-| `GET` | `/api/bookings/:id` | Yes | Get a single booking |
-| `PATCH` | `/api/bookings/:id/cancel` | Yes | Cancel a confirmed booking |
-
-### Users
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/users/profile` | Yes | Get current user profile |
-| `PATCH` | `/api/users/profile` | Yes | Update profile and preferences |
-| `GET` | `/api/users/bookings/stats` | Yes | Get booking statistics for the current user |
-
-### Health
-
-| Method | Endpoint | Description |
+| Variable | Where | Purpose |
 |---|---|---|
-| `GET` | `/health` | Server health check |
+| `DATABASE_URL` | backend | Postgres connection (pooled) |
+| `DIRECT_URL` | backend | Direct URL for Prisma migrations |
+| `JWT_SECRET` | backend | JWT signing secret — rotate, never commit |
+| `PORT` | backend | Default `3001` |
+| `CORS_ORIGIN` | backend | Comma-separated allowed frontend origins |
+| `VITE_API_URL` | frontend | Backend base URL |
+| `VITE_GEMINI_API_KEY` | frontend | Gemini key for the assistant |
 
----
+## API summary
 
-## Database Schema
+Auth: `POST /api/auth/register|login`, `GET /api/auth/me` (Bearer).
+Trains (public): `GET /api/trains`, `GET /api/trains/search?from=&to=`,
+`GET /api/trains/:number`, `GET /api/trains/:number/schedule`.
+Stations (public): `GET /api/stations`, `GET /api/stations/:code`,
+`GET /api/stations/:code/trains`.
+Schedules (public): `GET /api/schedules`, `/api/schedules/train/:number`,
+`/api/schedules/station/:code`.
+Bookings (Bearer): `POST /api/bookings`, `GET /api/bookings[/:id]`,
+`PATCH /api/bookings/:id/cancel`.
+Users (Bearer): `GET|PATCH /api/users/profile`, `GET /api/users/bookings/stats`.
+Analytics (Bearer): `GET /api/analytics/revenue|occupancy|popular-routes|train-performance`.
+Health: `GET /health`. MCP: `POST|GET /mcp`.
 
-Managed with **Prisma** against PostgreSQL:
+## Project structure
 
-| Model | Description |
-|---|---|
-| `User` | Registered users with hashed passwords |
-| `UserProfile` | Loyalty points, tier, preferences per user |
-| `Train` | Train number, name, type, coach capacities |
-| `Station` | Station code, name, state, coordinates |
-| `TrainSchedule` | Per-stop arrival/departure times for each train |
-| `Booking` | Ticket reservations linked to user and train |
-
----
-
-## Project Structure
-
-- 📁 **[backend/](./backend)** — Node.js Express API
-  - 📁 **[routes/](./backend/routes)** — auth, trains, stations, schedules, bookings, users
-  - 📁 **[middleware/](./backend/middleware)** — JWT auth guard, error handler
-  - 📁 **[lib/](./backend/lib)** — Prisma client singleton
-  - 📁 **[prisma/](./backend/prisma)** — Migrations
-  - 📄 **[schema.prisma](./backend/schema.prisma.)** — Prisma schema
-  - 📄 **[server.js](./backend/server.js)** — App entry point
-  - 📄 **[mcp.js](./backend/mcp.js)** — MCP server implementation
-- 📁 **[frontend/](./frontend)** — React + TypeScript SPA (Vite)
-  - 📁 **[components/](./frontend/components)** — Navbar, BookingForm, TrainList, TicketView, AuthModal, ...
-  - 📁 **[contexts/](./frontend/contexts)** — Auth context
-  - 📁 **[services/](./frontend/services)** — API service layer
-  - 📄 **[App.tsx](./frontend/App.tsx)** — Root component and routing
-  - 📄 **[types.ts](./frontend/types.ts)** — Shared TypeScript types
-- 📄 **[docker-compose.yml](./docker-compose.yml)** — Optional local infrastructure (Kafka, Redis, TimescaleDB)
-- 📄 **[.env.example](./.env.example)** — Environment variable template
-- 📄 **[seed.js](./seed.js)** — Database seeding script
-
----
+```
+frontend/   React SPA (components/, contexts/, services/api.ts, services/geminiService.ts)
+backend/    Express API (server.js, routes/, middleware/, lib/prisma.js, mcp.js, prisma/)
+analytics/  Standalone Python Kafka/Postgres analytics experiment (analytics/main.py)
+docker-compose.yml
+```
 
 ## License
 
-This project is licensed under the **ISC License**.
+ISC (per `backend/package.json`; no LICENSE file in repo yet).
